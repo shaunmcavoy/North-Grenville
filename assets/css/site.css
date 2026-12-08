@@ -716,3 +716,11 @@ label.inline input{width:110px}
 .fother{display:grid;gap:6px;margin-top:14px;font-size:.86rem;font-weight:600}
 .fother input{font:inherit;font-weight:400;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink)}
 
+
+/* Blaine's floating button: watch the presentation, bottom right of every public page (Dec 2026) */
+.presfloat{position:fixed;z-index:56;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));display:inline-flex;align-items:center;gap:10px;padding:10px 18px 10px 10px;border-radius:999px;background:var(--night);color:var(--cream);text-decoration:none;font:600 .95rem/1.2 var(--body);border:1px solid rgba(200,163,91,.55);box-shadow:0 10px 30px rgba(0,0,0,.35);transition:transform .15s ease,background .15s ease}
+.presfloat:hover{transform:translateY(-2px);background:var(--bark)}
+.presfloat-play{width:34px;height:34px;border-radius:50%;background:var(--gold);flex:none;position:relative}
+.presfloat-play::after{content:"";position:absolute;left:13px;top:10px;border-left:11px solid var(--night);border-top:7px solid transparent;border-bottom:7px solid transparent}
+@media (max-width:860px){.presfloat{bottom:calc(80px + env(safe-area-inset-bottom,0px));right:max(12px,env(safe-area-inset-right,0px));font-size:.88rem;padding:8px 14px 8px 8px}.presfloat-play{width:30px;height:30px}.presfloat-play::after{left:11px;top:8px}}
+@media (prefers-reduced-motion:reduce){.presfloat{transition:none}.presfloat:hover{transform:none}}

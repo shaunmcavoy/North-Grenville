@@ -88,3 +88,9 @@ document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('a[data-directions]');
   if (a && typeof window.fbq === 'function') window.fbq('track', 'FindLocation', { method: a.getAttribute('data-directions') });
 });
+
+// Blaine's floating "Watch the presentation" button: counted in the Meta pixel so we can see how many tap it.
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('[data-presfloat]');
+  if (a && typeof window.fbq === 'function') window.fbq('trackCustom', 'PresentationButton', { page: location.pathname });
+});

@@ -104,7 +104,8 @@ def page(path, title, desc, body, base, extra_head="", scripts=(), app="manifest
     header = fill((SRC / "header.html").read_text(), base)
     footer = fill((SRC / "footer.html").read_text(), base)
     tail = f'\n<script src="{ver(base + "assets/js/site.js")}" defer></script>\n' + "".join(f'<script src="{ver(x)}"></script>\n' for x in scripts)
-    out = head + header + '\n<main id="top">\n' + body + "\n</main>\n" + footer + tail + '</body>\n</html>\n'
+    float_btn = pres_float(base) if "noindex" not in extra_head and path not in (PRES_PATH, "404.html") else ""
+    out = head + header + '\n<main id="top">\n' + body + "\n</main>\n" + footer + float_btn + tail + '</body>\n</html>\n'
     target = ROOT / path / "index.html" if path and not path.endswith(".html") else ROOT / (path or "index.html")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(out)
@@ -1092,8 +1093,47 @@ def blog_index(posts, base):
 <section class="pick"><div class="wrap"><p class="subnote" hidden></p><div class="postgrid">{cards}</div>{subscribe_box("blog")}</div></section>"""
 
 
+def pres_minutes():
+    """How long the presentation takes when it plays itself: the words at 250 a minute, plus about a second to move between screens."""
+    story = (SRC / "pres" / "story.html").read_text()
+    beats = re.findall(r'<div class="b[ "].*?</div></div>', story, re.S)
+    words = sum(len(re.sub(r"<[^>]+>|&\w+;|\{\{\w+\}\}", " ", m).split()) for m in beats)
+    return max(1, -(-int(words / 250 * 60 + len(beats) * 1.2) // 60))
+
+
+PRES_PATH = "the-north-grenville-way/"
+
+
+def pres_float(base):
+    """Blaine's floating button, bottom right of every public page: watch the presentation."""
+    return (f'<a class="presfloat" href="{base}{PRES_PATH}" data-presfloat>'
+            '<span class="presfloat-play" aria-hidden="true"></span>'
+            f'<span>Watch the {pres_minutes()}-minute presentation</span></a>\n')
+
+
+def build_presentation():
+    """The North Grenville way: the scroll presentation (ported from AquaZen's, with Platinum Spas and North Grenville facts).
+    One backyard scene (src/pres/world.html) sits behind the words (src/pres/story.html); assets/js/pres.js moves it."""
+    story = (SRC / "pres" / "story.html").read_text().replace("{{OCARE_A}}", OCARE_A)
+    # Minutes at about 250 words a minute, counted from the screens the player reads.
+    minutes = pres_minutes()
+    story = story.replace("{{MIN}}", str(minutes))
+    body = '<div class="hz">\n' + (SRC / "pres" / "world.html").read_text() + story + "</div>"
+    page(PRES_PATH, "The North Grenville way: what makes a great hot tub | North Grenville Hot Tubs",
+         f"A {minutes}-minute presentation from North Grenville Hot Tubs in Kemptville: what a hot tub is really for, what makes a great one, and how Blaine helps you find the one that fits.",
+         fill(body, "../"), "../", f'<link rel="stylesheet" href="{ver("../assets/css/pres.css")}">\n', scripts=["/assets/js/pres.js"])
+    # The voice, for later: one MP3 per screen in assets/audio/pres/NN.mp3. The manifest tells pres.js which exist.
+    import hashlib
+    adir = ROOT / "assets" / "audio" / "pres"
+    adir.mkdir(parents=True, exist_ok=True)
+    clips = sorted(adir.glob("[0-9][0-9].mp3"))
+    h = hashlib.md5(b"".join(c.read_bytes() for c in clips)).hexdigest()[:8]
+    (adir / "manifest.json").write_text(json.dumps({"v": h, "clips": [int(c.name[:2]) for c in clips]}))
+    print(f"Presentation: about {minutes} minutes, {len(clips)} voice clips")
+
+
 def build():
-    home = fill((SRC / "home.html").read_text(), "")
+    home =fill((SRC / "home.html").read_text(), "")
     page("", "North Grenville Hot Tubs & Saunas | Kemptville, Ontario",
          "Family-owned hot tub store in Kemptville. Platinum Spas hot tubs, swim spas and saunas at wholesale prices. Call or text owner Blaine McAvoy at (613) 292-1786.",
          home, "", business_jsonld())
@@ -1138,6 +1178,8 @@ def build():
   <div class="finder card" id="finder"><noscript><p>This needs JavaScript turned on. You can also call or text Blaine at {SITE['phone_display']} and he'll ask you the same questions.</p></noscript></div>
 </div></section>
 <script>window.NG_FIND={json.dumps(find)};</script>""", "../", scripts=["/assets/js/finder.js"])
+
+    build_presentation()
 
     # Directions: pick Apple Maps or Google Maps
     addr = f"{SITE['street']}, {SITE['city']}, {SITE['province']} {SITE['postal']}"
@@ -1218,7 +1260,7 @@ def build():
              app_scripts + [f"/assets/js/{js}.js"], app=app, app_title=app_title)
     # Offline page, shown by sw.js when the phone has no connection
     page("offline/", "You're offline | North Grenville Hot Tubs", "No connection right now.", (SRC / "offline.html").read_text(), "../", app_head)
-    urls = [""] + [f"{l}/" for l in LINES] + [f"{t['line']}/{t['k']}/" for t in TUBS] + [f"{sid}/" for sid in SWIM["sections"]] + [f"{m['section']}/{m['k']}/" for m in SWIM_MODELS] + ["saunas/"] + [f"saunas/{m['k']}/" for m in SAUNA_MODELS] + ["find-your-tub/", "directions/", "blog/", "privacy/", "terms/"] + [f"blog/{p['slug']}/" for p in posts]
+    urls = [""] + [f"{l}/" for l in LINES] + [f"{t['line']}/{t['k']}/" for t in TUBS] + [f"{sid}/" for sid in SWIM["sections"]] + [f"{m['section']}/{m['k']}/" for m in SWIM_MODELS] + ["saunas/"] + [f"saunas/{m['k']}/" for m in SAUNA_MODELS] + ["find-your-tub/", "the-north-grenville-way/", "directions/", "blog/", "privacy/", "terms/"] + [f"blog/{p['slug']}/" for p in posts]
     (ROOT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + "".join(f"  <url><loc>{SITE['url']}/{u}</loc></url>\n" for u in urls) + "</urlset>\n")
     print(f"Built: home, {len(LINES)} line pages, {len(TUBS)} tub pages, {len(SWIM_MODELS)} swim spa and mini pool pages, {len(SAUNA_MODELS)} sauna pages, blog index, {len(posts)} posts, 404, sitemap")
