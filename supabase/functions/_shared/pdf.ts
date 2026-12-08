@@ -114,6 +114,8 @@ export async function buildAgreementPdf(opts: {
   const payNote = payTerms(sale).full || Number(sale.balance) <= 0
     ? `Payment ${payTerms(sale).how}`
     : `Deposit ${payTerms(sale).how}. Balance ${balanceHow(sale)}.`;
+  const PAID: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "Amex", cash: "Cash", cheque: "Cheque" };
+  const payNoteAll = PAID[sale.paid_by] ? `${payNote} Paid by: ${PAID[sale.paid_by]}.` : payNote;
   let sy = notesTop;
   for (const [l, v, b] of sums) {
     page.drawText(l.toUpperCase(), { x: mx, y: sy - 2, size: 8, font: bold, color: ink });
@@ -122,7 +124,7 @@ export async function buildAgreementPdf(opts: {
     page.drawLine({ start: { x: mx, y: sy - 7 }, end: { x: W - M, y: sy - 7 }, thickness: 0.5, color: line });
     sy -= 17;
   }
-  page.drawText(payNote, { x: mx, y: sy - 2, size: 8, font, color: muted });
+  page.drawText(payNoteAll, { x: mx, y: sy - 2, size: 8, font, color: muted });
   sy -= 14;
   y = Math.min(y - 124, sy - 8);
 

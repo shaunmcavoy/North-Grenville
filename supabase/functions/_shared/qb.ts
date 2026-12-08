@@ -152,14 +152,26 @@ export async function createDepositInvoice(sale: any, customer: any) {
     CustomerRef: { value: custId }, Line: [line], DocNumber: `NG${sale.number}-${p.full ? "F" : "D"}`,
     BillEmail: { Address: customer.email }, AllowOnlineCreditCardPayment: card, AllowOnlineACHPayment: bank,
     CustomerMemo: { value: p.full
-      ? `Thank you for choosing North Grenville Hot Tubs. This payment completes your order for your ${what}. Questions? Call or text Blaine at (613) 292-1786.`
-      : `Thank you for choosing North Grenville Hot Tubs. This deposit confirms your order for your ${what}. Questions? Call or text Blaine at (613) 292-1786.` },
+      ? `Thank you for choosing North Grenville Hot Tubs. This payment completes your order for your ${what}. Questions? Call or text Blaine at (613) 292-1786.${paidByLine(sale)}`
+      : `Thank you for choosing North Grenville Hot Tubs. This deposit confirms your order for your ${what}. Questions? Call or text Blaine at (613) 292-1786.${paidByLine(sale)}` },
     PrivateNote: `Website sale #${sale.number} (${p.full ? "paid in full" : "deposit"}, ${sale.pay_methods ?? "both"})`,
   })).Invoice;
   let link: string | null = null;
   try { link = (await qbGet(`/invoice/${inv.Id}?include=invoiceLink`)).Invoice?.InvoiceLink ?? null; } catch (e) { console.error("invoice link", e); }
   await db.from("sales").update({ qb_customer_id: custId, qb_deposit_invoice_id: inv.Id, qb_invoice_link: link }).eq("id", sale.id);
   return { invoiceId: inv.Id as string, link };
+}
+
+// How the customer paid, as Blaine records it on the sale. Shown on their invoice.
+export const PAID_BY: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "Amex", cash: "Cash", cheque: "Cheque" };
+export const paidByLine = (sale: any) => PAID_BY[sale?.paid_by] ? ` Paid by: ${PAID_BY[sale.paid_by]}.` : "";
+
+// Puts "Paid by" on an invoice that already exists (QuickBooks needs the latest SyncToken).
+export async function setInvoicePaidBy(sale: any) {
+  if (!sale.qb_deposit_invoice_id) return;
+  const inv = (await qbGet(`/invoice/${sale.qb_deposit_invoice_id}`)).Invoice;
+  const base = String(inv.CustomerMemo?.value ?? "").replace(/\s*Paid by: [A-Za-z]+\.$/, "");
+  await qb("POST", "/invoice", { sparse: true, Id: inv.Id, SyncToken: inv.SyncToken, CustomerMemo: { value: (base + paidByLine(sale)).slice(0, 1000) } });
 }
 
 export async function invoiceBalance(id: string) {

@@ -1,7 +1,7 @@
 // One edge function for the customer and staff portals. Route = last path segment, e.g. /functions/v1/portal/signing
 import { admin, button, FUNCTIONS_URL, payTerms, caller, cors, corsAuth, dataUrlToBytes, emailShell, ensureUser, escapeHtml, firstNameOf, FROM, json, jsonAuth, logEvent, loginLink, money, REPLY_TO, sendEmail, SITE_URL, productNoun, productMaker, productWhat, usesOCare, balanceHow } from "../_shared/common.ts";
 import { buildAgreementPdf, sha256Hex, toBase64 } from "../_shared/pdf.ts";
-import { createDepositInvoice, invoiceBalance, qbAuthUrl, qbConfigured, qbDisconnect, qbExchange, qbLists, qbStatus } from "../_shared/qb.ts";
+import { createDepositInvoice, invoiceBalance, PAID_BY, setInvoicePaidBy, qbAuthUrl, qbConfigured, qbDisconnect, qbExchange, qbLists, qbStatus } from "../_shared/qb.ts";
 
 // ---- login-link ----
 // POST {email, next?}  Emails a one-tap sign-in link. Always answers "ok" so it never reveals who has an account.
@@ -144,7 +144,7 @@ ${Number(sale.deposit) > 0 ? `<p>Once you've signed, you can pay your ${payTerms
 
 // O-CareComfort sign-up page, registered to North Grenville with Blaine as the sales advisor.
 const OCARE_URL = "https://l.ead.me/bgkT4n";
-const PUBLIC_FIELDS = ["number","status","sale_date","product_type","tub_make","tub_model","shell_colour","siding","water_care","stereo","starter_kit","steps","lifter","spa_cover","other","est_delivery","hot_tub_value","sauna_make","sauna_model","sauna_electrical","sauna_total","notes","delivery_fee","tax_rate","tax","total","deposit","balance","payment_type","pay_methods","balance_method","rep_name","rep_signed_at","terms_version"];
+const PUBLIC_FIELDS = ["number","status","sale_date","product_type","tub_make","tub_model","shell_colour","siding","water_care","stereo","starter_kit","steps","lifter","spa_cover","other","est_delivery","hot_tub_value","sauna_make","sauna_model","sauna_electrical","sauna_total","notes","delivery_fee","tax_rate","tax","total","deposit","balance","payment_type","pay_methods","balance_method","paid_by","rep_name","rep_signed_at","terms_version"];
 
 async function load(token: string) {
   if (!/^[0-9a-f-]{36}$/i.test(token)) return null;
@@ -794,6 +794,28 @@ async function route_qb_settings(req: Request): Promise<Response> {
 }
 
 // Staff: create (or re-create) the deposit invoice for a signed sale and email the pay link.
+// ---- paid-by ----
+// POST {sale_id, paid_by}  Staff. Records how the customer paid (Visa, Mastercard, Amex, cash or cheque, or "" for not yet)
+// and puts it on their QuickBooks invoice if one exists. Works at any stage, because payment often comes after signing.
+async function route_paid_by(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsAuth(req) });
+  const b = await req.json().catch(() => ({}));
+  const r = await staffSale(req, String(b.sale_id ?? ""));
+  if (r.err) return r.err;
+  const { me, sale } = r;
+  const v = String(b.paid_by ?? "");
+  if (v && !PAID_BY[v]) return jsonAuth(req, { error: "Choose Visa, Mastercard, Amex, Cash or Cheque." }, 400);
+  const { error } = await admin().from("sales").update({ paid_by: v || null }).eq("id", sale.id);
+  if (error) return jsonAuth(req, { error: error.message }, 500);
+  await logEvent(sale.id, "paid_by_set", me.user.id, { paid_by: v || null });
+  let invoice = false, warning: string | null = null;
+  if (sale.qb_deposit_invoice_id) {
+    try { await setInvoicePaidBy({ ...sale, paid_by: v || null }); invoice = true; }
+    catch (e) { warning = `Saved, but the QuickBooks invoice didn't update: ${(e as Error).message}`; }
+  }
+  return jsonAuth(req, { ok: true, invoice, warning });
+}
+
 async function route_qb_invoice(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsAuth(req) });
   const me = await caller(req);
@@ -866,7 +888,7 @@ const ROUTES: Record<string, (req: Request) => Promise<Response>> = {
   "agreement-print": route_agreement_print, "paper-signed": route_paper_signed,
   "sale-progress": route_sale_progress, "customer-delete": route_customer_delete, "sale-delete": route_sale_delete, "sale-reopen": route_sale_reopen, "past-sale": route_past_sale, "lead": route_lead, "lead-assign": route_lead_assign,
   "qb-status": route_qb_status, "qb-connect": route_qb_connect, "qb-callback": route_qb_callback,
-  "qb-settings": route_qb_settings, "qb-invoice": route_qb_invoice, "qb-sync": route_qb_sync,
+  "qb-settings": route_qb_settings, "qb-invoice": route_qb_invoice, "paid-by": route_paid_by, "qb-sync": route_qb_sync,
 };
 Deno.serve(async (req) => {
   const name = new URL(req.url).pathname.split("/").filter(Boolean).pop() ?? "";

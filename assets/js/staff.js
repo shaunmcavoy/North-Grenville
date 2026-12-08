@@ -392,7 +392,26 @@
   });
 
   // ---------- Deposit (QuickBooks) ----------
+  // How the customer paid. Blaine records it here at any stage; it goes on their invoice and agreement.
+  var PAID_BY = [['', 'Not paid yet'], ['visa', 'Visa'], ['mastercard', 'Mastercard'], ['amex', 'Amex'], ['cash', 'Cash'], ['cheque', 'Cheque']];
+  function renderPaidBy() {
+    var box = $('#paidByBox'), s = current;
+    if (!box || !s || !s.id) { if (box) box.innerHTML = ''; return; }
+    box.innerHTML = '<h3>How the customer paid</h3><div class="formactions"><label style="display:flex;align-items:center;gap:8px">Paid by <select id="paidBySel">' +
+      PAID_BY.map(function (o) { return '<option value="' + o[0] + '"' + ((s.paid_by || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      '</select></label><p class="formmsg" id="paidByMsg"></p></div><p class="muted small">Shows on the customer\'s QuickBooks invoice and their agreement.</p>';
+    $('#paidBySel').addEventListener('change', function (e) {
+      var v = e.target.value, m = $('#paidByMsg');
+      m.textContent = 'Saving...';
+      NG.api('paid-by', { sale_id: s.id, paid_by: v }).then(function (r) {
+        s.paid_by = v || null;
+        m.textContent = r.warning || (v ? 'Saved' + (r.invoice ? ', and added to the invoice.' : '. It will be on the invoice when it\'s created.') : 'Cleared.');
+      }).catch(function (err) { m.textContent = err.message; });
+    });
+  }
+
   function renderDeposit() {
+    renderPaidBy();
     var box = $('#depositBox'), s = current;
     var full = s.payment_type === 'full', H = full ? '<h3>Payment</h3>' : '<h3>Deposit</h3>';
     if (s.status === 'deposit_paid' || s.deposit_paid_at) { box.innerHTML = H + '<p>' + NG.pill('deposit_paid').replace('Deposit received', full ? 'Paid in full' : 'Deposit received') + ' ' + NG.money(s.deposit) + ' received ' + NG.dateTime(s.deposit_paid_at) + '. Time to place the order with Platinum Spas.</p>'; return; }
